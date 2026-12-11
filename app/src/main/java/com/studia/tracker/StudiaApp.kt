@@ -6,7 +6,7 @@ import com.studia.tracker.notify.Reminders
 class StudiaApp : Application() {
     override fun onCreate() {
         super.onCreate()
-        Reminders.createChannel(this)
+        Reminders.createChannels(this)
         Reminders.reschedule(this)
     }
 }

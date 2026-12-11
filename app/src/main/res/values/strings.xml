@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Studia</string>
+    <string name="widget_description">Today\'s study slots with quick ticks and your streak</string>
 </resources>

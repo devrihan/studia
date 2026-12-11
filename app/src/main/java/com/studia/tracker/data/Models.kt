@@ -9,10 +9,25 @@ data class Slot(
     val start: Int = 0,
     val end: Int = 0,
     val label: String = "",
+    val subjectId: String = "",
 ) {
     val minutes: Int get() = TimeUtil.duration(start, end)
-    val title: String get() = label.ifBlank { "Study session" }
+
+    fun title(subjects: Map<String, Subject>): String =
+        subjects[subjectId]?.name ?: label.ifBlank { "Study session" }
+
+    /** The free-text topic, shown under the subject name when both are set. */
+    fun topic(subjects: Map<String, Subject>): String? =
+        if (subjects[subjectId] != null && label.isNotBlank()) label else null
 }
+
+/** A subject the user creates, with a colour (ARGB). */
+data class Subject(val id: String = "", val name: String = "", val color: Long = 0xFFB59CF5)
+
+val SubjectColors: List<Long> = listOf(
+    0xFFF28AB2, 0xFFD98FE0, 0xFFB59CF5, 0xFF8EA8F7, 0xFF7CC6E8, 0xFF6FCFB8,
+    0xFF9BD48A, 0xFFF2C46D, 0xFFF5A372, 0xFFEF7F7F, 0xFFC9A27E, 0xFF9AA3B5,
+)
 
 enum class LogStatus { DONE, OTHER_TIME, UNAVAILABLE }
 
@@ -29,6 +44,7 @@ data class SlotLog(
     val slotStart: Int = 0,
     val slotEnd: Int = 0,
     val label: String = "",
+    val subjectId: String = "",
 ) {
     val id: String get() = key(date, slotId)
     val studiedMinutes: Int
@@ -38,8 +54,14 @@ data class SlotLog(
     companion object {
         fun key(date: String, slotId: String) = "${date}_$slotId"
         fun key(date: LocalDate, slotId: String) = key(date.toString(), slotId)
+
+        fun done(date: LocalDate, s: Slot) =
+            SlotLog(date.toString(), s.id, LogStatus.DONE, s.start, s.end, "", s.start, s.end, s.label, s.subjectId)
     }
 }
+
+/** One to-do inside a slot's session on a given day. */
+data class TaskItem(val id: String, val text: String, val done: Boolean = false)
 
 data class Profile(
     val name: String = "",

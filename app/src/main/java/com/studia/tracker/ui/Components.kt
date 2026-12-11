@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -32,7 +32,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,9 +39,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -54,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.studia.tracker.data.Subject
 import com.studia.tracker.data.TimeUtil
 import com.studia.tracker.ui.theme.Palette
 
@@ -61,11 +63,14 @@ import com.studia.tracker.ui.theme.Palette
 fun Modifier.press(onClick: () -> Unit): Modifier =
     this.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
 
+fun Subject.composeColor() = Color(color)
+
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
     color: Color = Palette.Paper,
     radius: Dp = 28.dp,
+    accent: Color? = null,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -74,6 +79,11 @@ fun AppCard(
         modifier
             .clip(shape)
             .background(color)
+            .then(
+                if (accent != null) Modifier.drawBehind {
+                    drawRect(accent, size = Size(6.dp.toPx(), size.height))
+                } else Modifier
+            )
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(20.dp),
         content = content,
@@ -103,12 +113,14 @@ fun CircleIcon(
     }
 }
 
-/** The indigo "↗" circle from the design. */
+/** The accent "↗" circle from the design. */
 @Composable
 fun ArrowCircle(onClick: () -> Unit, modifier: Modifier = Modifier, dark: Boolean = false, contentDescription: String = "More") {
     CircleIcon(
         Icons.AutoMirrored.Rounded.ArrowForward, contentDescription, modifier,
-        background = if (dark) Palette.Ink else Palette.Indigo, tint = Color.White, size = 44.dp, rotate = -45f, onClick = onClick,
+        background = if (dark) Palette.Strong else Palette.Indigo,
+        tint = if (dark) Palette.OnStrong else Palette.OnAccent,
+        size = 44.dp, rotate = -45f, onClick = onClick,
     )
 }
 
@@ -124,18 +136,19 @@ fun Pill(
     onClick: (() -> Unit)? = null,
 ) {
     val (bg, fg) = when (style) {
-        PillStyle.Dark -> Palette.Ink to Color.White
+        PillStyle.Dark -> Palette.Strong to Palette.OnStrong
         PillStyle.Light -> Palette.Chip to Palette.Ink
-        PillStyle.Accent -> Palette.Indigo to Color.White
+        PillStyle.Accent -> Palette.Indigo to Palette.OnAccent
         PillStyle.Glass -> Palette.Glass to Palette.Ink
         PillStyle.Outline -> Color.Transparent to Palette.Ink
     }
+    val outline = Palette.Outline
     Row(
         modifier
             .height(height)
             .clip(CircleShape)
             .background(bg)
-            .then(if (style == PillStyle.Outline) Modifier.border(1.dp, Color(0xFFD9D8E4), CircleShape) else Modifier)
+            .then(if (style == PillStyle.Outline) Modifier.border(1.dp, outline, CircleShape) else Modifier)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -162,10 +175,26 @@ fun Tag(text: String, color: Color, modifier: Modifier = Modifier, textColor: Co
     )
 }
 
+/** A small "● Physics" label in the subject's colour. */
+@Composable
+fun SubjectTag(subject: Subject, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .clip(CircleShape)
+            .background(subject.composeColor().copy(alpha = if (Palette.isDark) 0.28f else 0.22f))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(subject.composeColor()))
+        Spacer(Modifier.width(6.dp))
+        Text(subject.name, style = MaterialTheme.typography.labelMedium, color = Palette.Ink, maxLines = 1)
+    }
+}
+
 /** Frosted tile with a soft wave, as on the home screen of the design. */
 @Composable
 fun StatTile(
-    icon: ImageVector,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
     value: String,
     unit: String,
@@ -174,6 +203,8 @@ fun StatTile(
     onClick: (() -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(24.dp)
+    val wave = Color.White.copy(alpha = if (Palette.isDark) 0.05f else 0.22f)
+    val blob = Color.White.copy(alpha = if (Palette.isDark) 0.04f else 0.16f)
     Box(
         modifier
             .height(118.dp)
@@ -188,8 +219,8 @@ fun StatTile(
                 lineTo(size.width, size.height)
                 close()
             }
-            drawPath(p, Color.White.copy(alpha = 0.22f))
-            drawCircle(Color.White.copy(alpha = 0.16f), radius = size.width * 0.32f, center = Offset(size.width * 1.02f, size.height * 0.05f))
+            drawPath(p, wave)
+            drawCircle(blob, radius = size.width * 0.32f, center = Offset(size.width * 1.02f, size.height * 0.05f))
         }
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -207,7 +238,7 @@ fun StatTile(
     }
 }
 
-/** A vertical day pill: "Mon / 20" with the selected date as a black dot, like the progress screen. */
+/** A vertical day pill: "Mon / 20" with the selected date in a dark dot, like the progress screen. */
 @Composable
 fun DayPill(
     top: String,
@@ -232,10 +263,10 @@ fun DayPill(
             Modifier
                 .size(30.dp)
                 .clip(CircleShape)
-                .background(if (selected) Palette.Ink else Color.Transparent),
+                .background(if (selected) Palette.Strong else Color.Transparent),
             contentAlignment = Alignment.Center,
         ) {
-            Text(number, style = MaterialTheme.typography.labelLarge, color = if (selected) Color.White else Palette.Ink)
+            Text(number, style = MaterialTheme.typography.labelLarge, color = if (selected) Palette.OnStrong else Palette.Ink)
         }
         Spacer(Modifier.height(4.dp))
         Box(Modifier.size(5.dp).clip(CircleShape).background(dot ?: Color.Transparent))
@@ -246,6 +277,9 @@ fun DayPill(
 @Composable
 fun StudyBar(fraction: Float, highlighted: Boolean, modifier: Modifier = Modifier) {
     val f by animateFloatAsState(fraction.coerceIn(0f, 1f), spring(dampingRatio = 0.7f, stiffness = 200f), label = "bar")
+    val accent = Palette.Indigo
+    val fill = if (Palette.isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.55f)
+    val stripe = Palette.Ink.copy(alpha = if (Palette.isDark) 0.35f else 0.45f)
     Canvas(modifier) {
         val w = size.width
         val minH = w // an empty day still shows a little capsule
@@ -253,17 +287,15 @@ fun StudyBar(fraction: Float, highlighted: Boolean, modifier: Modifier = Modifie
         val top = size.height - h
         val r = CornerRadius(w / 2, w / 2)
         if (highlighted) {
-            drawRoundRect(Palette.Indigo, topLeft = Offset(0f, top), size = Size(w, h), cornerRadius = r)
+            drawRoundRect(accent, topLeft = Offset(0f, top), size = Size(w, h), cornerRadius = r)
         } else {
-            drawRoundRect(Color.White.copy(alpha = 0.55f), topLeft = Offset(0f, top), size = Size(w, h), cornerRadius = r)
-            val clip = Path().apply {
-                addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, top, w, size.height, r))
-            }
+            drawRoundRect(fill, topLeft = Offset(0f, top), size = Size(w, h), cornerRadius = r)
+            val clip = Path().apply { addRoundRect(RoundRect(0f, top, w, size.height, r)) }
             clipPath(clip) {
                 val step = 9.dp.toPx()
                 var x = -h
                 while (x < w + h) {
-                    drawLine(Palette.Ink.copy(alpha = 0.45f), Offset(x, size.height), Offset(x + h, top), strokeWidth = 1.2.dp.toPx())
+                    drawLine(stripe, Offset(x, size.height), Offset(x + h, top), strokeWidth = 1.2.dp.toPx())
                     x += step
                 }
             }
@@ -274,9 +306,9 @@ fun StudyBar(fraction: Float, highlighted: Boolean, modifier: Modifier = Modifie
 @Composable
 fun SectionTitle(title: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Text(title, style = MaterialTheme.typography.titleMedium, color = Palette.Ink, modifier = Modifier.weight(1f))
         if (action != null && onAction != null) {
-            Text(action, style = MaterialTheme.typography.labelLarge, color = Palette.Ink, modifier = Modifier.press(onAction).padding(4.dp))
+            Text(action, style = MaterialTheme.typography.labelLarge, color = Palette.Indigo, modifier = Modifier.press(onAction).padding(4.dp))
         }
     }
 }
@@ -293,7 +325,7 @@ fun TimeBox(label: String, minutes: Int, modifier: Modifier = Modifier, onPick: 
     ) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = Palette.Muted)
         Spacer(Modifier.height(2.dp))
-        Text(TimeUtil.clock(minutes), style = MaterialTheme.typography.headlineSmall)
+        Text(TimeUtil.clock(minutes), style = MaterialTheme.typography.headlineSmall, color = Palette.Ink)
     }
 }
 
@@ -304,17 +336,23 @@ fun TimePickerDialog(title: String, initial: Int, onDismiss: () -> Unit, onConfi
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(32.dp), color = Palette.Paper) {
             Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.fillMaxWidth())
+                Text(title, style = MaterialTheme.typography.titleLarge, color = Palette.Ink, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(20.dp))
                 TimePicker(
                     state = state,
                     colors = TimePickerDefaults.colors(
                         clockDialColor = Palette.LavenderSoft,
+                        clockDialSelectedContentColor = Palette.OnAccent,
+                        clockDialUnselectedContentColor = Palette.Ink,
                         selectorColor = Palette.Indigo,
-                        timeSelectorSelectedContainerColor = Palette.Lavender,
+                        timeSelectorSelectedContainerColor = Palette.LavenderSoft,
                         timeSelectorUnselectedContainerColor = Palette.Mist,
+                        timeSelectorSelectedContentColor = Palette.Ink,
+                        timeSelectorUnselectedContentColor = Palette.Ink,
                         periodSelectorSelectedContainerColor = Palette.Blush,
-                        periodSelectorBorderColor = Color(0xFFD9D8E4),
+                        periodSelectorSelectedContentColor = Palette.Ink,
+                        periodSelectorUnselectedContentColor = Palette.Muted,
+                        periodSelectorBorderColor = Palette.Outline,
                     ),
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -332,7 +370,7 @@ fun EmptyCard(emoji: String, title: String, body: String, modifier: Modifier = M
     AppCard(modifier.fillMaxWidth()) {
         Text(emoji, fontSize = 34.sp)
         Spacer(Modifier.height(10.dp))
-        Text(title, style = MaterialTheme.typography.titleLarge)
+        Text(title, style = MaterialTheme.typography.titleLarge, color = Palette.Ink)
         Spacer(Modifier.height(4.dp))
         Text(body, style = MaterialTheme.typography.bodyMedium, color = Palette.Muted)
         if (action != null && onAction != null) {
@@ -343,8 +381,29 @@ fun EmptyCard(emoji: String, title: String, body: String, modifier: Modifier = M
 }
 
 @Composable
-fun RowScope.Weighted(content: @Composable () -> Unit) = Box(Modifier.weight(1f)) { content() }
-
-@Composable
 fun CenteredText(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = Palette.Muted)
+
+/** Selectable colour dots for subjects. */
+@Composable
+fun ColorDots(colors: List<Long>, selected: Long, onSelect: (Long) -> Unit, modifier: Modifier = Modifier) {
+    val ring = Palette.Ink
+    androidx.compose.foundation.layout.FlowRow(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        colors.forEach { c ->
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .then(if (c == selected) Modifier.border(2.dp, ring, CircleShape) else Modifier)
+                    .padding(4.dp)
+                    .clip(CircleShape)
+                    .background(Color(c))
+                    .clickable { onSelect(c) },
+            )
+        }
+    }
+}

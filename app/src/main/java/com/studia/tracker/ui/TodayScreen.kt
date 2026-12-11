@@ -1,7 +1,10 @@
 package com.studia.tracker.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,16 +19,23 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,16 +48,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.studia.tracker.data.DayState
 import com.studia.tracker.data.LogStatus
 import com.studia.tracker.data.Slot
 import com.studia.tracker.data.SlotLog
 import com.studia.tracker.data.Stats
+import com.studia.tracker.data.Subject
+import com.studia.tracker.data.TaskItem
 import com.studia.tracker.data.TimeUtil
 import com.studia.tracker.data.reasonEmoji
 import com.studia.tracker.ui.theme.Palette
@@ -55,7 +73,7 @@ import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalTime
 
-/** Current time, refreshed every 30 seconds so slot states ("Now", "Missed?") stay right. */
+/** Current time, refreshed every 30 seconds so slot states ("Now", "Not logged") stay right. */
 @Composable
 fun rememberNow(): Pair<LocalDate, Int> {
     val v by produceState(LocalDate.now() to LocalTime.now().let { it.hour * 60 + it.minute }) {
@@ -85,11 +103,19 @@ fun phaseOf(slot: Slot, date: LocalDate, log: SlotLog?, today: LocalDate, nowMin
     }
 }
 
+/** Callbacks for a slot card's to-do list. */
+class TaskActions(
+    val add: (LocalDate, Slot, String) -> Unit,
+    val toggle: (LocalDate, Slot, String) -> Unit,
+    val remove: (LocalDate, Slot, String) -> Unit,
+)
+
 @Composable
 fun TodayScreen(
     state: UiState,
     onOpen: (SheetReq) -> Unit,
     onMarkDone: (LocalDate, Slot) -> Unit,
+    tasks: TaskActions,
     goSchedule: () -> Unit,
     goProgress: () -> Unit,
     goMe: () -> Unit,
@@ -98,6 +124,7 @@ fun TodayScreen(
     var selected by remember { mutableStateOf(today) }
     LaunchedEffect(today) { selected = today }
     val stats = remember(state.slots, state.logs) { Stats(state.slots, state.logs) }
+    val subjects = state.subjectMap
 
     val todaySlots = stats.slotsOn(today)
     val doneToday = todaySlots.count { state.logs[SlotLog.key(today, it.id)]?.studied == true }
@@ -118,16 +145,16 @@ fun TodayScreen(
                 Modifier.size(46.dp).clip(CircleShape).background(Palette.Blush).press(goMe),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(if (state.profile.name.isBlank()) "🌸" else state.profile.name.take(1).uppercase(), style = MaterialTheme.typography.titleLarge)
+                Text(if (state.profile.name.isBlank()) "🌸" else state.profile.name.take(1).uppercase(), style = MaterialTheme.typography.titleLarge, color = Palette.Ink)
             }
             Spacer(Modifier.width(12.dp))
-            Text("Hey, $name", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            Text("Hey, $name", style = MaterialTheme.typography.titleLarge, color = Palette.Ink, modifier = Modifier.weight(1f))
             CircleIcon(Icons.Rounded.Settings, "Settings", onClick = goMe)
         }
 
         Text(
             buildAnnotatedString {
-                withStyle(SpanStyle(color = Palette.Indigo.copy(alpha = 0.75f), fontWeight = FontWeight.Normal)) { append(greeting(nowMin)) }
+                withStyle(SpanStyle(color = Palette.Indigo.copy(alpha = 0.8f), fontWeight = FontWeight.Normal)) { append(greeting(nowMin)) }
                 append("\n")
                 withStyle(SpanStyle(color = Palette.Ink)) { append("let's study.") }
             },
@@ -152,7 +179,7 @@ fun TodayScreen(
         Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (selected == today) "Today's slots" else TimeUtil.niceLong(selected),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium, color = Palette.Ink,
                 modifier = Modifier.weight(1f),
             )
             CircleIcon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous week", size = 34.dp, background = Palette.Glass) { selected = selected.minusWeeks(1) }
@@ -163,8 +190,8 @@ fun TodayScreen(
         Row(Modifier.padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             TimeUtil.weekOf(selected).forEach { d ->
                 val dot = when (stats.state(d)) {
-                    com.studia.tracker.data.DayState.STUDIED -> Palette.Indigo
-                    com.studia.tracker.data.DayState.MISSED -> if (d.isBefore(today)) Palette.Rose.copy(alpha = 0.6f) else null
+                    DayState.STUDIED -> Palette.Indigo
+                    DayState.MISSED -> if (d.isBefore(today)) Palette.Rose.copy(alpha = 0.6f) else null
                     else -> null
                 }
                 DayPill(
@@ -187,7 +214,6 @@ fun TodayScreen(
 
         // Slots for the selected date
         Spacer(Modifier.height(12.dp))
-        val daySlots = stats.slotsOn(selected)
         AnimatedContent(targetState = selected, label = "day") { date ->
             Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val list = stats.slotsOn(date)
@@ -203,18 +229,20 @@ fun TodayScreen(
                     list.forEach { slot ->
                         val log = state.logs[SlotLog.key(date, slot.id)]
                         SlotDayCard(
-                            slot, date, log,
+                            slot, date, log, subjects,
+                            items = state.tasks[SlotLog.key(date, slot.id)].orEmpty(),
                             phase = phaseOf(slot, date, log, today, nowMin),
                             isFuture = date.isAfter(today),
                             onDone = { onMarkDone(date, slot) },
                             onMore = { onOpen(SheetReq.Options(slot, date)) },
+                            tasks = tasks,
                         )
                     }
                 }
             }
         }
-        if (daySlots.isNotEmpty()) {
-            val m = stats.minutesOn(selected)
+        val m = stats.minutesOn(selected)
+        if (stats.slotsOn(selected).isNotEmpty()) {
             CenteredText(
                 if (m > 0) "${TimeUtil.hours(m)} studied on ${TimeUtil.nice(selected)} ✨" else "Tap ✓ when you finish a slot",
                 Modifier.fillMaxWidth().padding(top = 16.dp),
@@ -235,11 +263,15 @@ fun SlotDayCard(
     slot: Slot,
     date: LocalDate,
     log: SlotLog?,
+    subjects: Map<String, Subject>,
+    items: List<TaskItem>,
     phase: SlotPhase,
     isFuture: Boolean,
     onDone: () -> Unit,
     onMore: () -> Unit,
+    tasks: TaskActions,
 ) {
+    val subject = subjects[slot.subjectId]
     val (tag, tagColor) = when (phase) {
         SlotPhase.UPCOMING -> "Upcoming" to Palette.LavenderSoft
         SlotPhase.NOW -> "Now" to Palette.Peach
@@ -254,25 +286,31 @@ fun SlotDayCard(
         SlotPhase.OFF -> "${reasonEmoji(log!!.reason)}  ${log.reason}"
         SlotPhase.NOW -> "Happening now — you've got this"
         SlotPhase.UNLOGGED -> "Did you study? Log it below"
-        SlotPhase.UPCOMING -> if (isFuture) "Plan ahead: mark it off if you'll be away" else "Starts at ${TimeUtil.clock(slot.start)}"
+        SlotPhase.UPCOMING -> if (isFuture) "Plan ahead: add to-dos, or mark it off if you'll be away" else "Starts at ${TimeUtil.clock(slot.start)}"
     }
     val faded = phase == SlotPhase.OFF
-    AppCard(Modifier.fillMaxWidth(), color = if (faded) Palette.Mist else Palette.Paper, onClick = onMore) {
+    AppCard(
+        Modifier.fillMaxWidth().animateContentSize(),
+        color = if (faded) Palette.Mist else Palette.Paper,
+        accent = subject?.composeColor(),
+        onClick = onMore,
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(TimeUtil.range(slot.start, slot.end), style = MaterialTheme.typography.labelLarge, color = Palette.Muted, modifier = Modifier.weight(1f))
             Tag(tag, tagColor)
         }
         Spacer(Modifier.height(4.dp))
-        Text(slot.title, style = MaterialTheme.typography.headlineMedium, color = if (faded) Palette.Muted else Palette.Ink)
+        Text(slot.title(subjects), style = MaterialTheme.typography.headlineMedium, color = if (faded) Palette.Muted else Palette.Ink)
+        slot.topic(subjects)?.let { Text(it, style = MaterialTheme.typography.titleSmall, color = Palette.Indigo) }
         Spacer(Modifier.height(2.dp))
         Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Palette.Muted)
-        Spacer(Modifier.height(16.dp))
+
+        if (!faded) TaskList(items, onAdd = { tasks.add(date, slot, it) }, onToggle = { tasks.toggle(date, slot, it) }, onRemove = { tasks.remove(date, slot, it) })
+
+        Spacer(Modifier.height(14.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             when {
-                log != null -> Pill(
-                    if (phase == SlotPhase.OFF) "Day off" else TimeUtil.hours(log.studiedMinutes),
-                    style = PillStyle.Light,
-                )
+                log != null -> Pill(if (phase == SlotPhase.OFF) "Day off" else TimeUtil.hours(log.studiedMinutes), style = PillStyle.Light)
                 isFuture -> Pill(TimeUtil.hours(slot.minutes), style = PillStyle.Light)
                 else -> {
                     Pill("Studied", icon = Icons.Rounded.Check, onClick = onDone)
@@ -281,6 +319,85 @@ fun SlotDayCard(
             }
             Spacer(Modifier.weight(1f))
             ArrowCircle(onMore, contentDescription = "More options")
+        }
+    }
+}
+
+@Composable
+private fun TaskList(items: List<TaskItem>, onAdd: (String) -> Unit, onToggle: (String) -> Unit, onRemove: (String) -> Unit) {
+    var adding by remember { mutableStateOf(false) }
+    var text by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+
+    if (items.isNotEmpty()) {
+        Spacer(Modifier.height(12.dp))
+        val done = items.count { it.done }
+        Text("To-do · $done/${items.size}", style = MaterialTheme.typography.labelMedium, color = Palette.Muted)
+        Spacer(Modifier.height(4.dp))
+        items.forEach { t ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onToggle(t.id) }.padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(22.dp).clip(CircleShape)
+                        .background(if (t.done) Palette.Indigo else Palette.Paper)
+                        .border(1.5.dp, if (t.done) Palette.Indigo else Palette.Outline, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (t.done) Icon(Icons.Rounded.Check, null, tint = Palette.OnAccent, modifier = Modifier.size(14.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    t.text,
+                    style = MaterialTheme.typography.bodyMedium.copy(textDecoration = if (t.done) TextDecoration.LineThrough else null),
+                    color = if (t.done) Palette.Muted else Palette.Ink,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    Icons.Rounded.Close, "Remove task", tint = Palette.Muted,
+                    modifier = Modifier.size(28.dp).clip(CircleShape).clickable { onRemove(t.id) }.padding(6.dp),
+                )
+            }
+        }
+    }
+    if (adding) {
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Palette.Mist).padding(start = 14.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val submit = {
+                if (text.isNotBlank()) onAdd(text)
+                text = ""
+            }
+            Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
+                if (text.isEmpty()) Text("e.g. Ch. 4 revision, 20 MCQs", style = MaterialTheme.typography.bodyMedium, color = Palette.Muted)
+                BasicTextField(
+                    value = text,
+                    onValueChange = { text = it.take(60) },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = Palette.Ink),
+                    cursorBrush = SolidColor(Palette.Indigo),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (text.isBlank()) adding = false else submit() }),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                )
+            }
+            CircleIcon(Icons.Rounded.Check, "Add task", size = 36.dp, background = Palette.Strong, tint = Palette.OnStrong) {
+                if (text.isBlank()) adding = false else submit()
+            }
+        }
+        LaunchedEffect(Unit) { focus.requestFocus() }
+    } else {
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.clip(CircleShape).clickable { adding = true }.padding(vertical = 6.dp, horizontal = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Add, null, tint = Palette.Indigo, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(if (items.isEmpty()) "Add a to-do for this session" else "Add another", style = MaterialTheme.typography.labelLarge, color = Palette.Indigo)
         }
     }
 }

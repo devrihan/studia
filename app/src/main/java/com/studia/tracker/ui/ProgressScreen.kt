@@ -58,7 +58,7 @@ fun ProgressScreen(state: UiState) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(Palette.Paper)
+            .background(Palette.Surface)
             .verticalScroll(rememberScrollState())
             .statusBarsPadding()
             .padding(bottom = 120.dp),
@@ -133,6 +133,32 @@ fun ProgressScreen(state: UiState) {
             BigTile(kept?.let { "$it%" } ?: "–", "slots kept", "Excused slots don't count", Palette.Mint, Modifier.weight(1f))
         }
 
+        // Hours per subject this week
+        val bySubject = stats.minutesBySubject(selected)
+        if (bySubject.isNotEmpty()) {
+            Spacer(Modifier.height(22.dp))
+            SectionTitle("By subject this week", Modifier.padding(horizontal = 20.dp))
+            Spacer(Modifier.height(10.dp))
+            AppCard(Modifier.padding(horizontal = 12.dp).fillMaxWidth(), color = Palette.Mist) {
+                val top = bySubject.first().second.coerceAtLeast(1)
+                bySubject.forEachIndexed { i, (id, min) ->
+                    val subject = state.subjectMap[id]
+                    val color = subject?.composeColor() ?: Palette.Muted
+                    if (i > 0) Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(10.dp).clip(RoundedCornerShape(50)).background(color))
+                        Spacer(Modifier.width(8.dp))
+                        Text(subject?.name ?: "No subject", style = MaterialTheme.typography.titleSmall, color = Palette.Ink, modifier = Modifier.weight(1f))
+                        Text(TimeUtil.hours(min), style = MaterialTheme.typography.labelLarge, color = Palette.Ink)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(50)).background(Palette.Paper)) {
+                        Box(Modifier.fillMaxWidth(min.toFloat() / top).height(10.dp).clip(RoundedCornerShape(50)).background(color))
+                    }
+                }
+            }
+        }
+
         // Day detail
         Spacer(Modifier.height(22.dp))
         SectionTitle(TimeUtil.niceLong(selected), Modifier.padding(horizontal = 20.dp))
@@ -163,7 +189,7 @@ fun ProgressScreen(state: UiState) {
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(log.label.ifBlank { "Study session" }, style = MaterialTheme.typography.titleSmall)
+                        Text(state.subjectMap[log.subjectId]?.name ?: log.label.ifBlank { "Study session" }, style = MaterialTheme.typography.titleSmall)
                         Text(
                             when (log.status) {
                                 LogStatus.DONE -> TimeUtil.range(log.start, log.end)
@@ -199,8 +225,8 @@ fun ProgressScreen(state: UiState) {
                             val m = stats.minutesOn(date)
                             val color = when {
                                 date.isAfter(today) -> Color.Transparent
-                                m == 0 -> Color.White
-                                else -> lerp(Palette.Lavender, Palette.Indigo, (m / 240f).coerceIn(0f, 1f))
+                                m == 0 -> Palette.Paper
+                                else -> lerp(Palette.LavenderSoft, Palette.Indigo, (m / 240f).coerceIn(0f, 1f))
                             }
                             Box(
                                 Modifier.fillMaxWidth().height(18.dp).clip(RoundedCornerShape(5.dp)).background(color)
@@ -213,7 +239,7 @@ fun ProgressScreen(state: UiState) {
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("less", style = MaterialTheme.typography.labelSmall, color = Palette.Muted)
-                listOf(Color.White, Palette.Lavender, lerp(Palette.Lavender, Palette.Indigo, 0.5f), Palette.Indigo).forEach {
+                listOf(Palette.Paper, Palette.LavenderSoft, lerp(Palette.LavenderSoft, Palette.Indigo, 0.5f), Palette.Indigo).forEach {
                     Spacer(Modifier.width(4.dp))
                     Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(it))
                 }

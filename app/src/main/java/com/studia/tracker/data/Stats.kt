@@ -21,6 +21,14 @@ class Stats(
 
     fun minutesInWeek(anyDay: LocalDate): Int = TimeUtil.weekOf(anyDay).sumOf { minutesOn(it) }
 
+    /** Studied minutes per subject id ("" = no subject) for a week, largest first. */
+    fun minutesBySubject(anyDay: LocalDate): List<Pair<String, Int>> =
+        TimeUtil.weekOf(anyDay).flatMap { logsOn(it) }
+            .filter { it.studied }
+            .groupBy { it.subjectId }
+            .map { (id, l) -> id to l.sumOf { it.studiedMinutes } }
+            .sortedByDescending { it.second }
+
     /**
      * A day counts as studied if any slot was studied. It is "free" (does not break a streak) if it had
      * no slots, or every slot was marked unavailable. Otherwise it is missed.
