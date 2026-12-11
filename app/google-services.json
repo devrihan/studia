@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "795861658927",
+    "project_id": "studia-tracker",
+    "storage_bucket": "studia-tracker.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:795861658927:android:ab7a15805714ea7764c5da",
+        "android_client_info": {
+          "package_name": "com.studia.tracker"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAM7OXKw5OR_-cSAJ6ouxDYFdm3Xl2eR2Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

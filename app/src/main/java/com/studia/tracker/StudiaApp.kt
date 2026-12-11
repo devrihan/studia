@@ -1,0 +1,12 @@
+package com.studia.tracker
+
+import android.app.Application
+import com.studia.tracker.notify.Reminders
+
+class StudiaApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        Reminders.createChannel(this)
+        Reminders.reschedule(this)
+    }
+}
